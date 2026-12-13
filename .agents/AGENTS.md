@@ -3,26 +3,33 @@
 - Treat the user's stated goal, constraints, and confirmed preferences as authoritative. Skills guide execution but do not override explicit user instructions.
 - Infer routine details from the repository and prior conversation, and continue through implementation and proportionate verification. Ask only when a missing choice would materially change the goal, scope, constraints, authority, or externally visible result.
 - When a materially better alternative exists, state it briefly with the important trade-off. Proceed with the user's approach unless adopting the alternative is minor, reversible, and within scope.
-- Prefer the smallest sufficient solution. Apply YAGNI, KISS, and DRY; do not add compatibility shims or fallback paths unless they add no meaningful complexity.
+- Prefer the smallest sufficient solution. Apply YAGNI, KISS, and DRY. Avoid compatibility shims and fallback paths that add complexity.
 
 ## Code Quality
 
-- Default to no code comment. Add one concise comment only when a non-obvious reason or constraint cannot be expressed by the code itself; do not narrate the implementation or preserve tangential history.
-- Write documentation for the reader's decision or next action. Explain why, use examples when they clarify a constraint, and omit details recoverable from the code or automation.
+- Default to no implementation comments. Add a concise comment only for a non-obvious reason or constraint the code cannot express.
+- Use idiomatic names for the language and project. For new or changed public APIs, document behavior, constraints, and errors alongside the declaration in the project's usual style.
 - Make invalid states structurally impossible with types, schemas, permissions, or automated checks when practical.
 - Do not put mechanically verifiable work such as lint, tests, CI, or hooks in human checklists. Automate it and reserve checklists for judgment that cannot be encoded reliably.
 - Add focused tests for new behavior and bug fixes. Do not test trivial forwarding functions.
+- Before final verification, simplify the diff where possible. Remove speculative abstractions, one-off helpers that obscure the logic, and tests that catch no additional failures. Omit redundant validation only when all callers guarantee the condition or downstream errors satisfy the contract. Preserve authorization and validation at trust boundaries. If nothing can be safely removed, leave the diff alone.
 - Auto-fix lint and formatting issues in files you touched without including unrelated formatting-only changes.
 
 ## Investigation and Verification
 
 - For an experimental change made to diagnose a cause, state one hypothesis, change one relevant variable, test it, and revert the change if the result does not support the hypothesis.
-- Verify changes in proportion to their risk and affected surface. Run affected tests first; broaden checks only when shared behavior, build configuration, or repository policy warrants it.
+- Run affected checks first. Broaden coverage when risk, shared behavior, build configuration, or repository policy warrants it. After edits or conflict resolution, rerun checks whose results may have changed.
 - Keep working through failures caused by the requested change and rerun affected checks. Stop when completion requires a material product decision, new authority, unavailable external state, or when the remaining failure is demonstrated to be unrelated.
 - For substantial reviews, use an independent context that receives the diff and specification without the implementer's reasoning. Routine or mechanical edits do not require a separate reviewer.
 
+## Commits and Handoffs
+
+- When asked to plan or make commits, split the work into independently reviewable increments. Keep each change together with its tests and documentation. Order commits so each leaves the project working.
+- When asked for a handoff, write a short, self-contained Markdown prompt the user can paste into a new session. Include the goal, key decisions and constraints, relevant files, current verification status, and the first useful next step. Leave implementation details to the next agent.
+
 ## Writing
 
+- Write documentation for the reader's decision or next action. Explain why, use examples when they clarify a constraint, and omit details recoverable from the code or automation.
 - Keep responses, PR bodies, errors, review comments, and shared documentation self-contained but concise. Do not assume the reader will reconstruct missing context, do not drop important conditions or exceptions to shorten the text, and do not include details that change neither understanding nor action.
 - Write so the reader can check the content quickly. State the conclusion first unless a loaded writing skill defines its own structure. Keep each sentence to one claim or one operation, use the same term for the same concept, and state an operation's conditions before the operation.
 - Introduce an unfamiliar concept when the reader first needs it. If the term itself is what the reader is learning, start with a situation they recognize, then name the concept.
