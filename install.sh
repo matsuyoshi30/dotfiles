@@ -173,11 +173,11 @@ main() {
   echo
 
   info "Installing Tmux configuration..."
-  create_symlink "$SCRIPT_DIR/.tmux.conf" "$HOME/.tmux.conf"
+  create_symlink "$SCRIPT_DIR/tmux/.tmux.conf" "$HOME/.tmux.conf"
   echo
 
   info "Installing WezTerm configuration..."
-  create_symlink "$SCRIPT_DIR/.wezterm.lua" "$HOME/.wezterm.lua"
+  create_symlink "$SCRIPT_DIR/wezterm/.wezterm.lua" "$HOME/.wezterm.lua"
   echo
 
   info "Installing Emacs configuration..."
