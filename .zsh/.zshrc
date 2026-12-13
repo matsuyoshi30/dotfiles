@@ -171,10 +171,6 @@ if command -v rbenv &> /dev/null; then
   eval "$(rbenv init -)"
 fi
 
-if command -v nodenv &> /dev/null; then
-  eval "$(nodenv init -)"
-fi
-
 if command -v direnv &> /dev/null; then
   eval "$(direnv hook zsh)"
 fi
@@ -188,3 +184,5 @@ fi
 [ -f "$HOME/.ghcup/env" ] && . "$HOME/.ghcup/env"
 
 [ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
+
+export PATH="$HOME/.local/bin:$PATH"

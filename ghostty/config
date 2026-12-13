@@ -1,6 +1,9 @@
 font-thicken = true
-font-feature = -calt
-font-feature = -dlig
+# font-feature = -calt
+# font-feature = -dlig
+font-family = OpenMono Nerd
+font-feature = cv01
+font-feature = cv04
 theme = Kanagawa Dragon
 cursor-style = block
 background-opacity = 0.9

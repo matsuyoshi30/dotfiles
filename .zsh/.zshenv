@@ -27,7 +27,6 @@ path=(
   "$HOME/Library/Android/sdk/platform-tools"
   "$HOME/Library/Application Support/Coursier/bin"
   "$HOME/.anyenv/bin"
-  "$HOME/.nodenv/bin"
   "$path[@]"
 )
 

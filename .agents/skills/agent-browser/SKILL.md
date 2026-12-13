@@ -43,7 +43,7 @@ returns empty, for instance — skip the interaction loop entirely:
 
 ```bash
 agent-browser read <url>            # agent-readable text of the rendered page
-agent-browser get html --selector main
+agent-browser get html main
 ```
 
 ## Core loop

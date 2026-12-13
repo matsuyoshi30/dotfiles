@@ -856,7 +856,22 @@ bypassing `browse-url-browser-function'."
 ;;; ghostel
 
 (use-package ghostel
-  :ensure (:host github :repo "dakra/ghostel"))
+  :ensure (:host github :repo "dakra/ghostel")
+  :preface
+  (defun my/ghostel-dwim ()
+    (interactive)
+    (if (project-current) (ghostel-project) (ghostel)))
+  :bind
+  ("<f3>" . my/ghostel-dwim)
+  :config
+  (add-to-list 'display-buffer-alist
+               '((lambda (bufname _) (with-current-buffer bufname (derived-mode-p 'ghostel-mode)))
+                 (display-buffer-reuse-window display-buffer-in-direction)
+                 (direction . bottom)
+                 (reusable-frames . visible)
+                 (window-height . 0.4)))
+  (customize-set-variable 'ghostel-keymap-exceptions
+                          (append ghostel-keymap-exceptions '("C-t" "<f3>"))))
 
 ;;; Projectile
 
@@ -1387,6 +1402,13 @@ bypassing `browse-url-browser-function'."
   :custom (sh-basic-offset 2)
   :defines sh-shell
   :mode ("\\.zsh\\'" . sh-mode))
+
+(use-package lean4-mode
+  :ensure (:host github
+           :repo "leanprover-community/lean4-mode"
+           :files ("*.el" "data"))
+  :commands (lean4-mode)
+  :mode ("\\.lean\\'" . lean4-mode))
 
 (use-package rfc-mode
   :ensure t

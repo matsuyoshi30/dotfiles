@@ -193,6 +193,10 @@ main() {
   create_symlink "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config"
   echo
 
+  info "Installing Rex configuration..."
+  create_symlink "$SCRIPT_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
+  echo
+
   info "Installing Helix configuration..."
   create_symlink "$SCRIPT_DIR/helix/config.toml" "$HOME/.config/helix/config.toml"
   echo
@@ -220,6 +224,7 @@ main() {
   create_symlink "$SCRIPT_DIR/.claude/hooks/pr-conventions.sh" "$HOME/.claude/hooks/pr-conventions.sh"
   create_symlink "$SCRIPT_DIR/.claude/hooks/memory-context.sh" "$HOME/.claude/hooks/memory-context.sh"
   create_symlink "$SCRIPT_DIR/.claude/hooks/herdr-pr-token.sh" "$HOME/.claude/hooks/herdr-pr-token.sh"
+  create_symlink "$SCRIPT_DIR/.claude/hooks/rex-mermaid.py" "$HOME/.claude/hooks/rex-mermaid.py"
   create_symlink "$SCRIPT_DIR/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
   create_symlink "$SCRIPT_DIR/.agents/skills" "$HOME/.claude/skills"
   create_symlink "$SCRIPT_DIR/.agents/agents" "$HOME/.claude/agents"

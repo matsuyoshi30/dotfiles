@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# rex-pick-run
+#
+# 既存のセッションか ghq のリポジトリを選ぶ。新規セッションは左に Claude Code、右にシェルを開く。
+#
+# アプリにセッションを切り替えさせる session.select はクライアントのアクションなので、Rex.app の
+# Settings > General で Remote Control を有効にしていないと失敗する。そのときは作るだけで、
+# 切り替えは Cmd+K に任せる。
+set -euo pipefail
+
+GHQ_ROOT=$(ghq root)
+SESSIONS=$(rex ls --json)
+
+CHOICE=$(
+  {
+    printf '%s' "$SESSIONS" | jq -r '.sessions[] | "session\t\(.label)\t\(.session_id)"'
+    ghq list -p | while IFS= read -r dir; do
+      printf 'repo\t%s\t%s\n' "${dir#"$GHQ_ROOT"/}" "$dir"
+    done
+  } | fzf --delimiter='\t' --with-nth=1,2 --no-sort --prompt='open> '
+) || exit 0
+
+KIND=$(cut -f1 <<<"$CHOICE")
+NAME=$(cut -f2 <<<"$CHOICE")
+TARGET=$(cut -f3 <<<"$CHOICE")
+
+if [ "$KIND" = session ]; then
+  SESSION_ID=$TARGET
+else
+  SESSION_ID=$(printf '%s' "$SESSIONS" | jq -r --arg name "$NAME" '.sessions[] | select(.label == $name) | .session_id' | head -n1)
+fi
+
+if [ -z "$SESSION_ID" ]; then
+  CREATED=$(rex new "$NAME" -c "$TARGET" --window work --json)
+  SESSION_ID=$(jq -r '.session_id' <<<"$CREATED")
+  AGENT_BLOCK=$(jq -r '.initial_windows[0].block_ids[0]' <<<"$CREATED")
+  rex split -s "$SESSION_ID" -b "$AGENT_BLOCK" --split=right --ratio 35 --focus=false -c "$TARGET" >/dev/null
+  rex send -s "$SESSION_ID" -b "$AGENT_BLOCK" claude
+  rex send-key -s "$SESSION_ID" -b "$AGENT_BLOCK" enter
+fi
+
+if ! rex do session.select session_id="$SESSION_ID" >/dev/null 2>&1; then
+  printf '%s を開きました。Cmd+K で切り替えてください (Remote Control が無効のため自動で切り替えられません)。\n' "$NAME"
+  read -r -n1 -s -p '何かキーを押すと閉じます'
+fi

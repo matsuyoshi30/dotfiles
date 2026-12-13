@@ -423,12 +423,13 @@ CLSR="$(printf '%s\n' "$A" | sed -n '8p')"
 # Menu-bar title
 # ---------------------------
 parts=()
-is_pct "$CX5" && parts+=("CX ${CX5}%")
-is_pct "$CL5" && parts+=("CL ${CL5}%")
-if [ "$SHOW_WEEKLY" = "true" ]; then
-  is_pct "$CX7" && parts+=("CXw ${CX7}%")
-  is_pct "$CL7" && parts+=("CLw ${CL7}%")
-fi
+# Plans without a 5h window report only the weekly one, so show it in place of 5h.
+add_parts() {
+  is_pct "$2" && parts+=("$1 $2%")
+  { [ "$SHOW_WEEKLY" = "true" ] || ! is_pct "$2"; } && is_pct "$3" && parts+=("${1}w $3%")
+}
+add_parts CX "$CX5" "$CX7"
+add_parts CL "$CL5" "$CL7"
 
 if [ "${#parts[@]}" -eq 0 ]; then
   echo "Usage ?"

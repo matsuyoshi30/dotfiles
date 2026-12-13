@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+#
+# rex-board
+#
+# Rex のペインで動くエージェントを一覧にし、選んだセッションのタイムラインを横に出す。init.lua の board から
+# 浮動ペインで開く。Enter でそのペインへ飛ぶ。
+#
+# 一覧は Rex が持つ状態 (rex/agents.lua) だけで即座に出す。PR はリポジトリごとに 1 回の gh で取り (約 1 秒)、
+# CI は重い (約 9 秒) ので後から取って埋める。どちらも ~/.cache/rex-board に置き、TTL の間は使い回す。
+# タイムラインは Claude Code の会話記録を、agent-sessions の parse_claude_transcript と同じ規則で読む。
+set -uo pipefail
+
+export PATH="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS:/opt/homebrew/bin:/usr/bin:/bin"
+AGENTS_LUA="$HOME/ghq/github.com/matsuyoshi30/dotfiles/rex/agents.lua"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/rex-board"
+PR_TTL=60
+CI_TTL=120
+SELF=$(realpath "$0")
+mkdir -p "$CACHE_DIR"
+
+# ペインごとに、Claude のセッション ID・会話記録・見るべきリポジトリとブランチを足す
+cmd_panes() {
+  rex do "$AGENTS_LUA" 2>/dev/null | jq -c '.[]?' | while IFS= read -r pane; do
+    local pid cwd sid="" transcript="" branches="[]"
+    pid=$(jq -r '.pid // empty' <<<"$pane")
+    cwd=$(jq -r '.cwd // empty' <<<"$pane")
+    # claude をラッパー越しに起動すると、セッションのファイルは子プロセスの pid で作られる
+    if [ -n "$pid" ] && [ ! -f "$HOME/.claude/sessions/$pid.json" ]; then
+      for child in $(pgrep -a -P "$pid"); do
+        [ -f "$HOME/.claude/sessions/$child.json" ] && pid=$child && break
+      done
+    fi
+    if [ -n "$pid" ] && [ -f "$HOME/.claude/sessions/$pid.json" ]; then
+      sid=$(jq -r '.sessionId // empty' "$HOME/.claude/sessions/$pid.json")
+      [ -n "$sid" ] && transcript=$(find "$HOME/.claude/projects" -maxdepth 2 -name "$sid.jsonl" -print -quit)
+    fi
+    if [ -n "$cwd" ]; then
+      if root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null); then
+        repo=$(git -C "$root" remote get-url origin 2>/dev/null | sed -E 's#.*github\.com[:/]##; s#\.git$##')
+        branch=$(git -C "$root" branch --show-current 2>/dev/null)
+        if [ -n "$repo" ] && [ -n "$branch" ]; then
+          branches=$(jq -nc --arg repo "$repo" --arg branch "$branch" '[{repo: $repo, branch: $branch}]')
+        fi
+      fi
+    fi
+    jq -c --arg sid "$sid" --arg transcript "$transcript" --argjson branches "$branches" \
+      '. + {sid: $sid, transcript: $transcript, branches: $branches}' <<<"$pane"
+  done | jq -s '.'
+}
+
+# 保存した PR と CI を {"<owner/repo>#<branch>": [PR...]} にまとめる
+prs_by_branch() {
+  local files=("$CACHE_DIR"/*.prs.json)
+  [ -e "${files[0]}" ] || { echo '{}'; return; }
+  jq -s --slurpfile ci <(cat "$CACHE_DIR"/*.ci.json 2>/dev/null | jq -s 'add // []') '
+    ($ci[0] | map({key: "\(.repo)#\(.number)", value: .ci}) | from_entries) as $cis
+    | add | map(. + {ci: $cis["\(.repo)#\(.number)"]}) | group_by("\(.repo)#\(.headRefName)")
+    | map({key: "\(.[0].repo)#\(.[0].headRefName)", value: .}) | from_entries
+  ' "${files[@]}"
+}
+
+cmd_list() {
+  cmd_panes >"$REX_BOARD_RUN/panes.next" && mv "$REX_BOARD_RUN/panes.next" "$REX_BOARD_RUN/panes.json"
+  jq -r --argjson prs "$(prs_by_branch)" '
+    {blocked: 0, error: 1, done: 2, working: 3, idle: 4} as $order
+    | def mark: if .ci == null then "" elif .ci.failed > 0 then "✗" elif .ci.pending > 0 then "…" else "✓" end;
+      .[]
+    | [ .branches[] as $b | $prs["\($b.repo)#\($b.branch)"][]? | "#\(.number)\(mark)" ] as $tags
+    | [ ($order[.state] // 9), .block_id,
+        "\u001b[1m\(.state | ascii_upcase | . + "        " | .[0:8])\u001b[0m \(.title // (.cwd // "" | split("/") | last))  \u001b[2m\(.msg // "" | gsub("[\t\n]"; " ") | .[0:80])\u001b[0m\(if ($tags | length) > 0 then "  " + ($tags | join(" ")) else "" end)"
+      ]
+    | @tsv
+  ' "$REX_BOARD_RUN/panes.json" | sort -t $'\t' -k1,1n -s | cut -f2- | sed 's/\\t/ /g; s/\\n/ /g; s/\\\\/\\/g'
+}
+
+timeline() {
+  [ -f "$1" ] || return 0
+  tail -c 4194304 "$1" | sed 1d | jq -R 'fromjson?' | jq -rs '
+    def text: if type == "string" then . else (map(select(.type == "text") | .text) | join("\n")) end;
+    def first_line: (split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $l
+      | (([$l[] | select(startswith("#") | not)] | first) // ($l[0] // "" | sub("^#+\\s*"; ""))) | .[0:200];
+    def at: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | strflocaltime("%m/%d %H:%M");
+    reverse
+    | reduce .[] as $d ({ended: false, tl: []};
+        if (.tl | length) >= 30 then .
+        elif $d.type == "system" and ($d.subtype == "turn_duration" or $d.subtype == "stop_hook_summary") then .ended = true
+        elif $d.type == "user" and $d.timestamp then
+          ($d.origin // {}) as $o
+          | if $o.kind == "human" then .tl += [{at: $d.timestamp, label: "You", text: ($d.message.content | text | first_line)}] | .ended = false
+            elif $o.kind == "peer" then .tl += [{at: $d.timestamp, label: "From \($o.name // "subagent")",
+                text: (($o.handbackReportText // $o.body // "") | split("The report follows:") | last | first_line)}] | .ended = false
+            elif $o.kind == "task-notification" then ($d.message.content | text) as $t
+              | .tl += [{at: $d.timestamp, label: "Task", text: (($t | capture("<summary>(?<s>[\\s\\S]*?)</summary>").s) // $t | first_line)}] | .ended = false
+            else . end
+        elif $d.type == "assistant" and .ended and $d.timestamp and ($d.message.content | type) == "array" then
+          ([$d.message.content[] | select(.type == "text" and (.text | test("\\S")))] | last) as $c
+          | if $c then .tl += [{at: $d.timestamp, label: "Report", text: ($c.text | first_line)}] | .ended = false else . end
+        else . end)
+    | .tl[] | "\u001b[2m\(.at | at)\u001b[0m  \u001b[1m\(.label)\u001b[0m  \(.text)"
+  '
+}
+
+cmd_preview() {
+  local pane
+  pane=$(jq -c --arg id "$1" '.[] | select(.block_id == $id)' "$REX_BOARD_RUN/panes.json")
+  [ -n "$pane" ] || return 0
+  jq -r --argjson prs "$(prs_by_branch)" --arg home "$HOME" '
+    "\u001b[1m\(.title // "")\u001b[0m",
+    (.msg // empty),
+    "\u001b[2m\(.state)  \(.cwd // "" | sub("^" + $home; "~"))\u001b[0m",
+    "",
+    (.branches[] as $b | $prs["\($b.repo)#\($b.branch)"][]?
+      | "PR      \(.repo | split("/") | last)#\(.number)  \(if .isDraft then "draft" else "ready" end)  \(.reviewDecision // "")  "
+        + (if .ci == null then "CI 取得中" else "CI ✓\(.ci.passed) ✗\(.ci.failed)" + (if .ci.pending > 0 then " …\(.ci.pending)" else "" end) end)),
+    ""
+  ' <<<"$pane"
+  timeline "$(jq -r '.transcript // empty' <<<"$pane")"
+}
+
+# fzf の transform に渡す動作を出力する。飛べたら fzf を閉じ、浮動ペインごと消す
+cmd_jump() {
+  local pane msg
+  pane=$(jq -c --arg id "$1" '.[] | select(.block_id == $id)' "$REX_BOARD_RUN/panes.json")
+  [ -n "$pane" ] || { echo "change-header:ペインが見つかりません"; return; }
+  if msg=$(rex do agent_jump session_id="$(jq -r .session_id <<<"$pane")" block_id="$1" window_id="$(jq -r .window_id <<<"$pane")" 2>&1); then
+    echo abort
+  elif grep -q "Remote Control" <<<"$msg"; then
+    echo "change-header:Remote Control が無効なのでタブを切り替えられません (Rex.app の Settings > General)"
+  else
+    echo "change-header:飛べませんでした: ${msg//$'\n'/ }"
+  fi
+}
+
+cmd_open_pr() {
+  jq -r --arg id "$1" --argjson prs "$(prs_by_branch)" '
+    .[] | select(.block_id == $id) | .branches[] as $b | $prs["\($b.repo)#\($b.branch)"][]?.url
+  ' "$REX_BOARD_RUN/panes.json" | while IFS= read -r url; do open "$url"; done
+}
+
+stale() { [ ! -f "$1" ] || [ $(($(date +%s) - $(stat -f %m "$1"))) -ge "$2" ]; }
+
+reload() { curl -sf -XPOST "localhost:${FZF_PORT:?}" -d "reload-sync('$SELF' list)" >/dev/null; }
+
+fetch() {
+  local repo=$1 kind=$2 out tmp
+  out="$CACHE_DIR/${repo//\//_}.$kind.json"
+  tmp="$out.$$"
+  if [ "$kind" = prs ]; then
+    gh pr list -R "$repo" --author @me --state open --limit 100 --json number,url,headRefName,isDraft,reviewDecision,title \
+      | jq --arg repo "$repo" 'map(. + {repo: $repo})' >"$tmp"
+  else
+    gh pr list -R "$repo" --author @me --state open --limit 100 --json number,statusCheckRollup | jq --arg repo "$repo" '
+      map({repo: $repo, number, ci: (.statusCheckRollup | {
+        failed: map(select((.conclusion // .state) | IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"))) | length,
+        pending: map(select((.status // "COMPLETED") != "COMPLETED" or ((.state // "") | IN("PENDING", "EXPECTED")))) | length,
+        total: length
+      } | . + {passed: (.total - .failed - .pending)})})' >"$tmp"
+  fi && [ -s "$tmp" ] && mv "$tmp" "$out" || rm -f "$tmp"
+}
+
+# 一覧を更新し、古くなった PR を取ってから一覧に出し、その後で CI を取って埋める
+cmd_refresh() {
+  reload || return 1
+  local repos
+  repos=$(jq -r '[.[].branches[].repo] | unique[]' "$REX_BOARD_RUN/panes.json")
+  for repo in $repos; do stale "$CACHE_DIR/${repo//\//_}.prs.json" "$PR_TTL" && fetch "$repo" prs & done
+  wait
+  reload || return 1
+  for repo in $repos; do stale "$CACHE_DIR/${repo//\//_}.ci.json" "$CI_TTL" && fetch "$repo" ci & done
+  wait
+  reload
+}
+
+case "${1:-}" in
+  list) cmd_list ;;
+  preview) cmd_preview "$2" ;;
+  jump) cmd_jump "$2" ;;
+  open-pr) cmd_open_pr "$2" ;;
+  refresh) cmd_refresh ;;
+  *)
+    REX_BOARD_RUN=$(mktemp -d)
+    export REX_BOARD_RUN
+    trap 'rm -rf "$REX_BOARD_RUN"' EXIT
+    cmd_list >"$REX_BOARD_RUN/first"
+    fzf --ansi --delimiter='\t' --with-nth=2 --no-sort --layout=reverse --listen \
+      --header='enter: ペインへ  ctrl-o: PR  ctrl-r: 更新' \
+      --preview="'$SELF' preview {1}" --preview-window='right,55%,wrap,<120(down,60%,wrap)' \
+      --bind="enter:transform('$SELF' jump {1})" \
+      --bind="ctrl-o:execute-silent('$SELF' open-pr {1})" \
+      --bind="ctrl-r:execute-silent('$SELF' refresh &)" \
+      --bind="start:execute-silent:(while '$SELF' refresh; do sleep 20; done) >/dev/null 2>&1 &" \
+      <"$REX_BOARD_RUN/first"
+    ;;
+esac

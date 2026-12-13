@@ -58,3 +58,5 @@ alias mv="mv -i"
 alias grep='grep --color=auto'
 
 alias gst='git status'
+
+export PATH="$HOME/.local/bin:$PATH"
