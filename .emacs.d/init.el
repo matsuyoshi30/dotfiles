@@ -1433,7 +1433,27 @@ bypassing `browse-url-browser-function'."
 (use-package docker-compose-mode :ensure t)
 (use-package dotenv-mode :ensure t :mode "\\.env\\..*\\'")
 (use-package envrc :ensure t)
-(use-package kotlin-mode :ensure t)
+(use-package kotlin-mode
+  :ensure t
+  :hook (kotlin-mode . my/kotlin-imenu-setup)
+  :config
+  ;; kotlin-mode makes < and > symbol constituents, so the symbol at point in
+  ;; `component<Foo>()' would be the whole expression and xref would miss Foo.
+  (modify-syntax-entry ?< "." kotlin-mode-syntax-table)
+  (modify-syntax-entry ?> "." kotlin-mode-syntax-table)
+  (defun my/kotlin-imenu-setup ()
+    "Index Kotlin types and functions without a language server."
+    (let ((modifiers "^\\s-*\\(?:\\(?:@\\w+\\(?:([^)\n]*)\\)?\\|[a-z]+\\)\\s-+\\)*"))
+      (setq-local imenu-generic-expression
+                  `((nil ,(concat modifiers
+                                  "\\(?:class\\|interface\\|object\\|typealias\\)\\s-+"
+                                  "\\([[:alnum:]_]+\\)")
+                         1)
+                    ("fun" ,(concat modifiers
+                                    "fun\\s-+\\(?:<[^\n(]+>\\s-+\\)?"
+                                    "\\(\\(?:[[:alnum:]_<>?, *]+\\.\\)*"
+                                    "\\(?:[[:alnum:]_]+\\|`[^`\n]+`\\)\\)\\s-*(")
+                     1))))))
 (use-package nginx-mode :ensure t)
 (use-package terraform-mode :ensure t)
 (use-package yaml-mode :ensure t)
