@@ -730,7 +730,8 @@
   (("C-s" . consult-line)
    ("C-S-s" . consult-imenu)
    ("C-x C-r" . consult-recentf-file)
-   ("M-s M-b" . consult-buffer))
+   ("M-s M-b" . consult-buffer)
+   ("M-s M-r" . consult-ripgrep))
   :defines vertico-map
   :custom
   (consult-find-command "fd --color=never --full-path ARG OPTS")
