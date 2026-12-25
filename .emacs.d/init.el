@@ -1030,10 +1030,12 @@ bypassing `browse-url-browser-function'."
 ;;   html-mode:          vscode-html-language-server    (npm i -g vscode-langservers-extracted)
 ;;   css-mode:           vscode-css-language-server     (npm i -g vscode-langservers-extracted)
 ;;   js/ts/tsx:          typescript-language-server      (npm i -g typescript-language-server typescript)
+;;   kotlin-mode:        kotlin-lsp                     (brew install JetBrains/utils/kotlin-lsp)
+;; Start kotlin-lsp with M-x eglot: every start runs a Gradle import, which must
+;; not overlap with other Gradle builds.
 (use-package eglot
   :ensure t
   :hook ((go-mode . eglot-ensure)
-         (kotlin-mode . eglot-ensure)
          (rust-mode . eglot-ensure)
          (scala-mode . eglot-ensure)
          (html-mode . eglot-ensure)
@@ -1045,11 +1047,61 @@ bypassing `browse-url-browser-function'."
   (add-to-list 'eglot-server-programs
                '(html-mode "vscode-html-language-server" "--stdio"))
   (add-to-list 'eglot-server-programs
-               '(kotlin-mode "kotlin-lsp" "--stdio"))
+               '(kotlin-mode "env" "IJ_JAVA_OPTIONS=-Xmx4g" "kotlin-lsp" "--stdio"))
   (add-to-list 'eglot-server-programs
                '(css-mode "vscode-css-language-server" "--stdio"))
   (add-to-list 'eglot-server-programs
-               '((js-ts-mode tsx-ts-mode typescript-ts-mode) "typescript-language-server" "--stdio")))
+               '((js-ts-mode tsx-ts-mode typescript-ts-mode) "typescript-language-server" "--stdio"))
+
+  ;; kotlin-lsp locates library symbols at jar: and jrt: URIs that only the
+  ;; server can read, so fetch their decompiled text from the server that
+  ;; returned the URI and keep that server attached to the buffer.
+  (setq eglot-extend-to-xref t)
+  (defconst my/eglot-library-uri-regexp "\\`\\(?:jar\\|jrt\\):")
+  (defun my/eglot-library-file-handler (op &rest args)
+    "Handle file operation OP with ARGS for library URIs served by Eglot."
+    (let* ((uri (car args))
+           (library-p (and (stringp uri)
+                           (string-match-p my/eglot-library-uri-regexp uri))))
+      (pcase (and library-p op)
+        ((or 'expand-file-name 'file-truename 'abbreviate-file-name) uri)
+        ('file-exists-p t)
+        ;; Unreadable, because Eglot previews readable files before it records
+        ;; which server a URI belongs to.
+        ((or 'file-readable-p 'file-attributes 'file-directory-p
+             'file-writable-p 'file-symlink-p 'make-auto-save-file-name
+             'vc-registered)
+         nil)
+        ;; Remote, so that nothing computes a path relative to a local project.
+        ('file-remote-p (unless (cadr args) "library:"))
+        ('file-name-directory (expand-file-name "~/"))
+        ('insert-file-contents
+         (let ((text (plist-get
+                      (jsonrpc-request (gethash uri eglot--servers-by-xrefed-file)
+                                       :workspace/textDocumentContent
+                                       `(:uri ,uri))
+                      :text)))
+           (save-excursion (insert text))
+           (when (cadr args)
+             (setq buffer-file-name uri)
+             (set-buffer-modified-p nil))
+           (list uri (length text))))
+        (_ (let ((inhibit-file-name-handlers
+                  (cons #'my/eglot-library-file-handler
+                        (and (eq inhibit-file-name-operation op)
+                             inhibit-file-name-handlers)))
+                 (inhibit-file-name-operation op))
+             (apply op args))))))
+  (add-to-list 'file-name-handler-alist
+               (cons my/eglot-library-uri-regexp #'my/eglot-library-file-handler))
+  (add-to-list 'auto-mode-alist
+               (cons (concat my/eglot-library-uri-regexp ".*\\.class\\'")
+                     'kotlin-mode))
+  ;; breadcrumb cannot split a URI into path components.
+  (advice-add 'breadcrumb--turn-on-local-mode-on-behalf-of-global-mode :before-until
+              (lambda ()
+                (and buffer-file-name
+                     (string-match-p my/eglot-library-uri-regexp buffer-file-name)))))
 
 (use-package eglot-booster
   :ensure (:host github :repo "jdtsmith/eglot-booster")
