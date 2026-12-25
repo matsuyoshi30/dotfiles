@@ -177,6 +177,24 @@ rex.action{
   end,
 }
 
+rex.action{
+  name = "markdown_viewer",
+  title = "フォーカス中のペインのリポジトリとメモから Markdown を選んで右に開く",
+  run = function(ctx)
+    local root = current_repo(ctx)
+    if root == nil then return end
+    local _, err = rex.session.new_split{
+      session_id = ctx.session_id,
+      anchor_id = ctx.block_id,
+      direction = "horizontal",
+      side = "after",
+      focus = true,
+      layout = rex.layout.block{ flavor = SHELL, options = { command = { BIN .. "/rex-pick-md" }, cwd = root } },
+    }
+    if err ~= nil then error(err, 0) end
+  end,
+}
+
 rex.mode("tools", { exclusive = true })
 rex.bind("cmd+j", "client.mode.enter", { name = "tools", once = true })
 rex.bind("tools/j", "agent_next")
@@ -185,3 +203,4 @@ rex.bind("tools/p", "open_pr")
 rex.bind("tools/a", "board")
 rex.bind("tools/v", "diff_tab")
 rex.bind("tools/g", "lazygit_float")
+rex.bind("tools/m", "markdown_viewer")

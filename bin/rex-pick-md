@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#
+# rex-pick-md
+#
+# Rex の右ペイン (init.lua の markdown_viewer) から起動する。今のリポジトリと ~/.matsuyoshi30 の Markdown を
+# 新しい順に fzf で選び、leaf で開く。leaf はファイルが書き換わるたびに読み直す。
+#
+# leaf 自身の一覧はファイル数の上限で打ち切られ、ファイルの多いリポジトリでは目的のメモまで届かないので使わない。
+set -euo pipefail
+
+NOTES="$HOME/.matsuyoshi30"
+
+# memory/short-term はフックが書き続けるので、新しい順の先頭を埋めてしまう
+fd -e md --type f --hidden --exclude .git --exclude '**/memory/short-term' . "$PWD" "$NOTES" \
+  -X stat -f '%m%t%Sm%t%N' -t '%m/%d %H:%M' \
+  | sort -rn | uniq \
+  | awk -F'\t' -v OFS='\t' -v root="$PWD/" -v home="$HOME/" '{
+      name = $3
+      if (index(name, root) == 1) name = substr(name, length(root) + 1)
+      else if (index(name, home) == 1) name = "~/" substr(name, length(home) + 1)
+      print $3, $2, name
+    }' \
+  | fzf --delimiter='\t' --with-nth=2,3 --nth=2 --no-sort --layout=reverse --prompt='md> ' \
+    --preview="leaf --inline ansi:\$FZF_PREVIEW_COLUMNS {1}" --preview-window='down,60%' \
+    --bind='enter:become(leaf --watch {1})' \
+  || exit 0
