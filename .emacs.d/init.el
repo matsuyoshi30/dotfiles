@@ -62,9 +62,6 @@
 ;; elpaca-use-package-mode is not yet active, so built-in packages get loaded
 (elpaca-wait)
 
-;; (require 'profiler)
-;; (profiler-start 'cpu)
-
 (defconst my/saved-file-name-handler-alist file-name-handler-alist)
 (setq file-name-handler-alist nil)
 
@@ -81,19 +78,6 @@
                      "of which %.f [msec] for `after-init-hook'.")
              (* 1000 time1) (* 1000 (- time2 time1)))))
 (add-hook 'after-init-hook #'my/load-init-time t)
-
-(defvar my/tick-previous-time my/before-load-init-time)
-
-;;;###autoload
-(defun my/tick-init-time (msg)
-  "Tick boot sequence at loading MSG."
-  (when my/loading-profile-p
-    (let ((ctime (current-time)))
-      (message "---- %5.2f[ms] %s"
-               (* 1000 (float-time
-                        (time-subtract ctime my/tick-previous-time)))
-               msg)
-      (setq my/tick-previous-time ctime))))
 
 (defun my/emacs-init-time ()
   "Emacs booting time in msec."
@@ -114,7 +98,6 @@
 (use-package emacs
   :ensure nil
   :custom
-  (custom-file (locate-user-emacs-file "custom.el"))
   (user-full-name "Masaya Watanabe")
   (user-mail-address "sfbgwm30@gmail.com")
   (user-login-name "matsuyoshi30")
@@ -146,25 +129,13 @@
    ("C-c M-a" . align-regexp)
    ("C-x F" . toggle-frame-maximized)
    ("C-x ?" . help-command)
-   ("C-c C-j" . rg)
-   ("C-c C-q" . quickrun-with-arg)
    ("C-t" . other-window-or-split)
-   ("C-c '" . google-this)
    ("C-c t" . toggle-truncate-lines)
-   ("C-x C-m" . counsel-mark-ring)
-   ("C-c g" . affe-grep)
-   ("C-c f" . affe-find)
-   ("C-]" . consult-ghq-find)
    ("M-SPC" . expand-abbrev)
-   ("<f5>" . ef-themes-select)
-   ("<f6>" . neotree-toggle)
    ("<f7>" . global-display-line-numbers-mode)
    ("<f8>" . display-line-numbers-mode)
-   ("C-x M-g" . germanium-buffer-to-png)
-   ("C-x M-q" . germanium-region-to-png)
    ("M-n" . (lambda () (interactive) (scroll-up 1)))
    ("M-p" . (lambda () (interactive) (scroll-down 1)))
-   ("C-x C-j" . skk-mode)
    ("C-c w" . copy-word-at-point)
    ("C-c C-r p" . file-relative-path)
    ("C-\\" . nil))
@@ -197,8 +168,11 @@
   :init
   (recentf-mode t))
 
+(use-package savehist
+  :ensure nil
+  :init (savehist-mode 1))
+
 (when (eq system-type 'darwin)
-  (defvar mac-pass-control-to-system t) ;; Ctrl to Emacs
   (setq mac-option-modifier 'alt)
   (setq mac-command-modifier 'meta))
 
@@ -211,25 +185,14 @@
 
 (setq auto-save-default nil)
 (setq make-backup-files nil)
-(setq create-lockfiles nil)
 
-(defvar ac-comphist-file "~/.emacs.d/cache/auto-complete/ac-comphist.dat")
 (defvar eshell-directory-name "~/.emacs.d/cache/eshell/")
-(defvar auto-save-list-file-prefix "~/.emacs.d/cache/auto-save-list/.saves-")
 
 (use-package dash :ensure t)
 
-(setq gc-cons-percentage 0.2
-      gc-cons-threshold (* 128 1024 1024))
+(setq gc-cons-percentage 0.2)
 (add-hook 'focus-out-hook #'garbage-collect)
 (setq read-process-output-max (* 1024 1024)) ; 1mb
-
-;; (use-package gcmh
-;;   :ensure t
-;;   :diminish gcmh
-;;   :custom (gcmh-verbose t)
-;;   :config
-;;   (gcmh-mode 1))
 
 (use-package midnight
   :ensure nil
@@ -247,8 +210,6 @@
 
 (setq ffap-machine-p-known 'reject)
 
-(setq idle-update-delay 1.0)
-
 (setq redisplay-skip-fontification-on-input t)
 
 ;;; Path
@@ -258,9 +219,6 @@
   :demand t
   :config
   (exec-path-from-shell-copy-envs '("PATH" "GOPATH")))
-(setenv "NODE_PATH"
-        (concat "~/node_modules/:"
-                (getenv "NODE_PATH")))
 (add-to-list 'exec-path (expand-file-name "~/.cargo/bin/"))
 
 ;;; Display
@@ -271,6 +229,8 @@
 
 (use-package ef-themes
   :ensure (:tag "1.10.0") ;; before modus
+  :demand t
+  :bind ("<f5>" . ef-themes-select)
   :functions my-ef-themes-default-font-face
   :custom
   (ef-themes-headings '((0 . (variable-pitch light 1.9))
@@ -313,6 +273,7 @@
 
 (use-package neotree
   :ensure t
+  :bind ("<f6>" . neotree-toggle)
   :functions neo-global--window-exists-p
   :custom
   (neo-show-hidden-files t)
@@ -379,7 +340,6 @@
 (add-hook 'before-save-hook 'my-delete-trailing-whitespace)
 (add-hook 'markdown-mode-hook
           #'(lambda ()
-             (set (make-local-variable 'my-face-spc-at-eol) nil)
              (set (make-local-variable 'delete-trailing-whitespace-before-save) nil)))
 
 (use-package nyan-mode
@@ -445,12 +405,6 @@
   (all-the-icons-scale-factor 0.9)
   (all-the-icons-default-adjust 0.0))
 
-(use-package all-the-icons-ivy
-  :ensure t
-  :after all-the-icons
-  :demand t
-  :init (add-hook 'after-init-hook 'all-the-icons-ivy-setup))
-
 (use-package all-the-icons-dired
   :ensure t
   :after all-the-icons
@@ -469,7 +423,7 @@
 
 (transient-mark-mode t)
 (size-indication-mode t)
-(setq-default tab-width 2 indent-tabs-mode nil)
+(setq-default tab-width 2)
 
 (use-package moom
   :ensure t
@@ -542,19 +496,7 @@
 (defconst my-cur-color-ime '(:on "#FF9300" :off "#91C3FF"))
 (defconst my-cur-type-ime '(:on box :off box :invisible nil))
 (defvar my-ime-last nil)
-(defvar mac-win-last-ime-status 'off)
-(defun mac-win-save-last-ime-status ()
-  "Save IME status by input source."
-  (setq mac-win-last-ime-status
-        (if (string-match "\\.\\(Roman\\|US\\)$" (mac-input-source))
-            'off 'on)))
-(defun advice:mac-auto-ascii-setup-input-source (&optional _prompt)
-  "Extension to store IME status."
-  (mac-win-save-last-ime-status))
-
-(if (fboundp 'mac-ime-active-p)
-    (defalias 'my-ime-active-p 'mac-ime-active-p)
-  (defun my-ime-active-p () current-input-method))
+(defun my-ime-active-p () current-input-method)
 
 (defun my-ime-on-cursor ()
   (interactive)
@@ -584,56 +526,6 @@
 (add-hook 'input-method-activate-hook #'my-ime-on-cursor)
 (add-hook 'input-method-deactivate-hook #'my-ime-off-cursor)
 
-(when (eq window-system 'mac) ;; for EMP
-  (when (fboundp 'mac-input-source)
-    (defun my-mac-keyboard-input-source ()
-	    (if (string-match "\\.US$" (mac-input-source))
-	        (progn
-	          (setq cursor-type (plist-get my-cur-type-ime :off))
-	          (add-to-list 'default-frame-alist
-			                   `(cursor-type . ,(plist-get my-cur-type-ime :off)))
-	          (set-cursor-color (plist-get my-cur-color-ime :off)))
-	      (progn
-	        (setq cursor-type (plist-get my-cur-type-ime :on))
-	        (add-to-list 'default-frame-alist
-			                 `(cursor-type . ,(plist-get my-cur-type-ime :on)))
-	        (set-cursor-color (plist-get my-cur-color-ime :on)))))
-
-	  (mac-auto-ascii-mode 1)
-	  ;; Change cursor type and color on IME ON/OFF
-	  (add-hook 'mac-selected-keyboard-input-source-change-hook
-		          #'my-mac-keyboard-input-source)
-	  ;; Change cursor type and color even after English input + commit while IME is ON
-	  (add-hook 'mac-enabled-keyboard-input-sources-change-hook
-	            #'my-mac-keyboard-input-source)
-	  (declare-function my-mac-keyboard-input-source "init" nil)
-	  (my-mac-keyboard-input-source)
-
-    (defun mac-win-restore-ime ()
-      (when (and mac-auto-ascii-mode (eq mac-win-last-ime-status 'on))
-        (mac-select-input-source
-         "com.google.inputmethod.Japanese.base")))
-
-    (advice-add 'mac-auto-ascii-setup-input-source :before
-                #'advice:mac-auto-ascii-setup-input-source)
-
-    (defun mac-win-restore-ime-target-commands ()
-      (when (and mac-auto-ascii-mode
-                 (eq mac-win-last-ime-status 'on)
-                 (memq this-command mac-win-target-commands))
-        (mac-select-input-source
-         "com.google.inputmethod.Japanese.base")))
-    (add-hook 'pre-command-hook 'mac-win-restore-ime-target-commands)
-
-    ;; Restore IME state even when selecting commands via M-x
-    ;; Note: q may not work at the destination in some cases (needs improvement)
-    (add-hook 'minibuffer-setup-hook 'mac-win-save-last-ime-status)
-    (add-hook 'minibuffer-exit-hook 'mac-win-restore-ime)
-
-    ;; Commands that should automatically switch back from ASCII to Japanese input (default)
-    (defvar mac-win-target-commands
-      '(find-file save-buffer other-window delete-window split-window))))
-
 (use-package ccc
   :ensure (:host github :repo "skk-dev/ddskk"
            :files ("ccc.el")
@@ -644,6 +536,7 @@
 
 (use-package ddskk
   :ensure t
+  :bind ("C-x C-j" . skk-mode)
   :custom
   (skk-egg-like-newline t)
   (skk-use-look t)
@@ -692,17 +585,6 @@
   :hook (dired-mode . all-the-icons-dired-mode)
   :custom
   (dired-guess-shell-gnutar "tar")
-  (dired-guess-shell-alist-user '(("\\.tar\\.gz\\'" "tar ztvf")
-                                  ("\\.tar\\'" "tar ztvf")
-                                  ("\\.tar\\.bz2\\'" "tar Itvf")
-                                  ("\\.zip\\'" "unzip -l")
-                                  ("\\.\\(g\\|\\ z\\'" "zcat")
-                                  ("\\.\\(jpg\\|JPG\\|git\\|GIF\\)\\'"
-                                   (if (eq system-type 'window-nt)
-                                       "fiber" "xv"))
-                                  ("\\.ps\\'"
-                                   (if (eq system-type 'window-nt)
-                                       "fiber" "ghostview"))))
   :bind (:map dired-mode-map
          (" " . dired-toggle-mark)
          ("\C-m" . dired-my-advertised-find-file)
@@ -726,11 +608,12 @@
 (use-package vertico
   :ensure t
   :init (vertico-mode 1)
+  :bind (:map vertico-map
+         ("C-r" . vertico-previous)
+         ("C-s" . vertico-next))
   :custom
   (vertico-count 40)
-  (completion-styles '(orderless))
-  :hook
-  (after-init . savehist-mode))
+  (completion-styles '(orderless)))
 
 (use-package marginalia
   :ensure t
@@ -742,17 +625,14 @@
   :bind
   (("C-s" . consult-line)
    ("C-S-s" . consult-imenu)
-   ("C-x C-r" . consult-recentf-file)
+   ("C-x C-r" . consult-recent-file)
+   ("C-x C-m" . consult-mark)
    ("M-s M-b" . consult-buffer)
    ("M-s M-r" . consult-ripgrep))
-  :defines vertico-map
+  :init
+  (setq xref-show-xrefs-function #'consult-xref)
   :custom
-  (consult-find-command "fd --color=never --full-path ARG OPTS")
-  :config
-  (with-eval-after-load 'vertico
-    (define-key vertico-map (kbd "C-r") 'vertico-previous)
-    (define-key vertico-map (kbd "C-s") 'vertico-next))
-  (setq xref-show-xrefs-function #'consult-xref))
+  (consult-find-command "fd --color=never --full-path ARG OPTS"))
 
 (use-package dumb-jump
   :ensure t
@@ -834,39 +714,6 @@ bypassing `browse-url-browser-function'."
       [("D" "Difftastic diff (dwim)" difftastic-magit-diff)
        ("S" "Difftastic show" difftastic-magit-show)])))
 
-;;; libvterm
-
-(use-package vterm
-  ;; requirements: brew install cmake libvterm libtool
-  :ensure t
-  :bind
-  ("<f2>" . vterm-toggle)
-  :custom
-  (vterm-max-scrollback 10000)
-  (vterm-buffer-name-string "vterm: %s")
-  (vterm-keymap-exceptions '("<f1>" "<f2>" "<f8>" "C-c" "C-x" "C-g" "C-l" "M-x" "C-v" "M-v" "C-y" "C-t" "C-z"))
-  :config
-  (define-key vterm-mode-map (kbd "C-c C-c") 'vterm--self-insert))
-
-(use-package vterm-toggle
-  :ensure (:host github :repo "jixiuf/vterm-toggle"
-           :pre-build (("perl" "-pi" "-e"
-                        "s/:type 'symbolp/:type 'hook/g"
-                        "vterm-toggle.el")))
-  :custom
-  (vterm-toggle-scope 'project)
-  :config
-  (add-to-list 'display-buffer-alist
-               '((lambda (bufname _) (with-current-buffer bufname (eq major-mode ' vterm-mode)))
-                 (display-buffer-reuse-window display-buffer-in-direction)
-                 (direction . bottom)
-                 (reusable-frames . visible)
-                 (window-height . 0.4)))
-  (defun my/vterm-new-buffer-in-current-window ()
-    (interactive)
-    (let ((display-buffer-alist nil))
-      (vterm))))
-
 ;;; ghostel
 
 (use-package ghostel
@@ -899,12 +746,6 @@ bypassing `browse-url-browser-function'."
   (projectile-mode t)
   (define-key projectile-mode-map (kbd "C-c p") 'projectile-command-map))
 
-(use-package counsel-projectile
-  :ensure t
-  :after projectile
-  :config
-  (counsel-projectile-mode t))
-
 ;; completion
 
 (use-package corfu
@@ -934,7 +775,6 @@ bypassing `browse-url-browser-function'."
   ;; Emacs 30+ renamed flymake--diag-text to flymake-diagnostic-text
   (unless (fboundp 'flymake--diag-text)
     (defalias 'flymake--diag-text #'flymake-diagnostic-text)))
-(use-package popup :ensure t)
 (use-package posframe :ensure t)
 
 (use-package flymake
@@ -947,12 +787,7 @@ bypassing `browse-url-browser-function'."
   (with-eval-after-load 'flymake
     (with-eval-after-load 'flymake-diagnostic-at-point
       (add-hook 'flymake-mode-hook #'flymake-diagnostic-at-point-mode))
-    (add-hook 'emacs-lisp-mode-hook #'package-lint-flymake-setup)
-    (with-eval-after-load 'popup
-      (set-face-attribute 'popup-tip-face nil
-                          :background "dark slate gray"
-                          :foreground "white"
-                          :underline nil)))
+    (add-hook 'emacs-lisp-mode-hook #'package-lint-flymake-setup))
 
   ;; flymake-posframe
    (with-eval-after-load 'flymake-diagnostic-at-point
@@ -988,7 +823,6 @@ bypassing `browse-url-browser-function'."
   :bind (:map yas-minor-mode-map
          ("<tab>" . nil)
          ("TAB" . nil)
-         ("C-c C-y" . company-yasnippet)
          ("C-x C-i i" . yas-insert-snippet)
          ("C-x C-i n" . yas-new-snippet)
          ("C-x C-i v" . yas-visit-snippet-file))
@@ -1001,13 +835,10 @@ bypassing `browse-url-browser-function'."
 
 (use-package quickrun
   :ensure t
-  :defer t)
-
-(use-package smartrep :ensure t)
+  :bind ("C-c C-q" . quickrun-with-arg))
 
 (use-package multiple-cursors
   :ensure t
-  :after smartrep
   :bind
   ("C-M-c" . mc/edit-lines)
   ("C->" . mc/mark-next-like-this)
@@ -1034,7 +865,7 @@ bypassing `browse-url-browser-function'."
 
 (use-package rg
   :ensure t
-  :defer t)
+  :bind ("C-c C-j" . rg))
 
 ;; Required LSP servers:
 ;;   go-mode:            gopls                          (go install golang.org/x/tools/gopls@latest)
@@ -1116,20 +947,6 @@ bypassing `browse-url-browser-function'."
                 (and buffer-file-name
                      (string-match-p my/eglot-library-uri-regexp buffer-file-name)))))
 
-(use-package eglot-booster
-  :ensure (:host github :repo "jdtsmith/eglot-booster")
-  :if (executable-find "emacs-lsp-booster")
-  :init (eglot-booster-mode 1))
-
-(use-package tree-sitter
-  :ensure t
-  :config
-  (global-tree-sitter-mode))
-
-(use-package tree-sitter-langs
-  :ensure t
-  :after tree-sitter)
-
 (use-package jsonrpc
   :ensure nil
   :defer t
@@ -1137,9 +954,7 @@ bypassing `browse-url-browser-function'."
   (setq jsonrpc-default-request-timeout 3000)
   (fset #'jsonrpc--log-event #'ignore))
 
-;;; Variouts mode
-
-(setq major-mode 'text-mode) ;; default mode is text mode
+;;; Languages
 
 ;; Go
 (use-package go-mode
@@ -1155,13 +970,12 @@ bypassing `browse-url-browser-function'."
   :custom
   (gofmt-command "goimports")
   :config
-  (add-hook 'before-save-hook 'gofmt-before-save)
-  (add-hook 'go-mode-hook 'tree-sitter-mode))
+  (add-hook 'before-save-hook 'gofmt-before-save))
 
 ; https://go.googlesource.com/tools/+/refs/heads/master/gopls/doc/emacs.md
 (defun project-find-go-module (dir)
   "Find go.mod file and append DIR to project root."
-  (when-let ((root (locate-dominating-file dir "go.mod")))
+  (when-let* ((root (locate-dominating-file dir "go.mod")))
     (cons 'go-module root)))
 (cl-defmethod project-root ((project (head go-module)))
   "Get PROJECT root directory."
@@ -1345,7 +1159,6 @@ bypassing `browse-url-browser-function'."
   :ensure t
   :after elisp-mode
   :diminish elisp-slime-nav-mode
-  :bind (:map elisp-slime-nav-mode-map ("C-c C-d" . helpful-at-point))
   :hook ((emacs-lisp-mode . elisp-slime-nav-mode)
          (help-mode . elisp-slime-nav-mode)))
 
@@ -1354,11 +1167,6 @@ bypassing `browse-url-browser-function'."
   :diminish eldoc-mode
   :hook ((emacs-lisp-mode . eldoc-mode)
          (ielm-mode . eldoc-mode)))
-
-(use-package ielm
-  :ensure nil
-  :bind (:map ielm-map
-         ("C-c C-d" . helpful-at-point)))
 
 ;; Haskell
 (use-package haskell-mode
@@ -1369,14 +1177,6 @@ bypassing `browse-url-browser-function'."
 (use-package hindent
   :ensure t
   :after haskell-mode)
-
-;; python
-(use-package python
-  :ensure nil
-  :config
-  (add-hook 'python-mode-hook
-            (function (lambda ()
-                        (setq indent-tabs-mode nil)))))
 
 ;; c/c++
 (use-package cc-mode
@@ -1411,7 +1211,7 @@ bypassing `browse-url-browser-function'."
   (rustic-babel-display-error-popup nil)
   :config
   (defun my/find-rust-project-root (dir)
-    (when-let ((root (locate-dominating-file dir "Cargo.toml")))
+    (when-let* ((root (locate-dominating-file dir "Cargo.toml")))
       (list 'vc 'Git root)))
   (defun my/rust-mode-hook ()
     (setq-local project-find-functions (list #'my/find-rust-project-root)))
@@ -1439,7 +1239,6 @@ bypassing `browse-url-browser-function'."
     (substitute-key-definition 'minibuffer-complete-word 'self-insert-command minibuffer-local-completion-map)
     (setq sbt:program-options '("-Dsbt.supershell=false"))))
 
-(use-package css-mode :ensure nil)
 (use-package csv-mode :ensure t)
 (use-package toml-mode :ensure t)
 (use-package dockerfile-mode :ensure t)
@@ -1512,24 +1311,7 @@ bypassing `browse-url-browser-function'."
   :config
   (pdf-tools-install))
 
-;; copilot
-
-(use-package copilot
-  :ensure (:host github :repo "zerolfx/copilot.el")
-  :bind (:map copilot-mode-map
-         ("<tab>" . copilot-accept-completion)
-         ("TAB" . copilot-accept-completion)))
-
-;; claude code
-
-(use-package claude-code-ide
-  :ensure (:host github :repo "manzaltu/claude-code-ide.el")
-  :bind ("C-c C-'" . claude-code-ide-menu)
-  :custom
-  (claude-code-ide-cli-path "~/.local/bin/claude")
-  (claude-code-ide-window-width 120)
-  :config
-  (claude-code-ide-emacs-tools-setup))
+;;; agent-shell
 
 (use-package agent-shell
   :ensure t
@@ -1704,7 +1486,7 @@ by PAD, BEGINNING and END."
 
 (use-package org-capture
   :ensure nil
-  :defines (task-file nippou-file idea-file tweet-file org-capture-templates)
+  :defines (org-capture-templates)
   :bind ("C-c r" . org-capture)
   :config
   ;; https://ladicle.com/post/20200625_123915/
@@ -1726,7 +1508,7 @@ by PAD, BEGINNING and END."
        (current-buffer))
       (current-buffer))
     (if (re-search-forward org-code-capture--store-header nil t)
-        (goto-char (point-at-bol))
+        (goto-char (pos-bol))
       (goto-char (point-max))
       (or (bolp) (insert "\n"))
       (insert "* Capture\n")
@@ -1734,7 +1516,6 @@ by PAD, BEGINNING and END."
     (org-end-of-subtree))
   (setq code-file (concat (getenv "ORGSYNCROOT") "/org/code.org"))
   (setq memo-file (concat (getenv "ORGSYNCROOT") "/org/memo.org"))
-  (setq compp-file (concat (getenv "ORGSYNCROOT") "/org/compp.org"))
   (setq scribble-file (concat (getenv "ORGSYNCROOT") "/org/scribble.org"))
   (setq org-capture-templates
       `(("c" "Code" plain
@@ -1766,19 +1547,26 @@ by PAD, BEGINNING and END."
 
 ;;; Utility
 
-(use-package google-this :ensure t)
-(use-package which-key :ensure t :custom (which-key-mode 1))
-(use-package germanium :ensure t :custom (germanium-check-options-each-execute-command nil))
+(use-package google-this :ensure t :bind ("C-c '" . google-this))
+(use-package which-key :ensure nil :init (which-key-mode 1))
+(use-package germanium
+  :ensure t
+  :bind (("C-x M-g" . germanium-buffer-to-png)
+         ("C-x M-q" . germanium-region-to-png))
+  :custom (germanium-check-options-each-execute-command nil))
 
 (use-package affe
   :ensure t
+  :bind (("C-c g" . affe-grep)
+         ("C-c f" . affe-find))
   :custom
   (affe-find-command "fd --color=never --full-path --hidden --exclude .git")
   (affe-highlight-function 'orderless-highlight-matches)
   (affe-regexp-function 'orderless-pattern-compiler))
 
 (use-package consult-ghq
-  :ensure t)
+  :ensure t
+  :bind ("C-]" . consult-ghq-find))
 
 (use-package browse-at-remote
   :ensure t
@@ -1850,12 +1638,7 @@ e.g. src/foo.el#L42 or src/foo.el#L10-L20 when region is active."
 
 (setq comment-empty-lines t)
 
-;;; Key bindings
-
 (setq file-name-handler-alist my/saved-file-name-handler-alist)
-
-;; (profiler-report)
-;; (profiler-stop)
 
 (provide 'init)
 ;;; init.el ends here

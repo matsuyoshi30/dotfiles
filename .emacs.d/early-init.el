@@ -20,12 +20,11 @@
 (push '(menu-bar-lines . 0) default-frame-alist)
 (push '(tool-bar-lines . 0) default-frame-alist)
 
-;; (setq frame-title-format (format (if (buffer-file-name) "%%f" "%%b")()))
 (add-to-list 'default-frame-alist '(undecorated . t))
 
 (global-hl-line-mode t)
 
-(custom-set-variables '(custom-file (expand-file-name "custom.el" user-emacs-directory)))
+(setq custom-file (expand-file-name "custom.el" user-emacs-directory))
 
 (setq byte-compile-warnings '(cl-functions))
 ;;; early-init.el ends here
