@@ -336,6 +336,19 @@
   (tab-bar-new-tab-choice "*scratch*")
   (tab-bar-tab-name-truncated-max 12))
 
+;; Restore after elpaca finishes, because desktop's own restore on
+;; `after-init-hook' would open files before their major modes are available.
+(use-package desktop
+  :ensure nil
+  :custom
+  (desktop-save t)
+  ;; jar: and jrt: buffers need the kotlin-lsp process that opened them.
+  (desktop-files-not-to-save "\\`\\(?:/[^/:]*:\\|jar:\\|jrt:\\)\\|(ftp)\\'")
+  :hook
+  (elpaca-after-init . (lambda ()
+                         (desktop-save-mode 1)
+                         (desktop-read))))
+
 (setq display-time-day-and-date t)
 (defvar display-time-string-forms
   '(month "/" day " " dayname " "
